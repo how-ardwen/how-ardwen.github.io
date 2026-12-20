@@ -34,11 +34,11 @@
     <div class="config-section">
         <div>
             <label>Semester Start Date</label>
-            <input type="date" id="semesterStartDate" value="2026-01-05">
+            <input type="date" id="semesterStartDate" value="2027-01-04">
         </div>
         <div>
             <label>Semester End Date</label>
-            <input type="date" id="semesterEndDate" value="2026-04-09">
+            <input type="date" id="semesterEndDate" value="2027-04-09">
         </div>
     </div>
 
@@ -53,8 +53,38 @@
     <script>
         const DAY_MAP = { "Monday":"MO", "Tuesday":"TU", "Wednesday":"WE", "Thursday":"TH", "Friday":"FR" };
         
-        // Find the first occurrence of each weekday in Jan 2026
-        const START_DATES = { "Monday":"05", "Tuesday":"06", "Wednesday":"07", "Thursday":"08", "Friday":"09" };
+        const DAY_INDEX = { "Monday":1, "Tuesday":2, "Wednesday":3, "Thursday":4, "Friday":5 };
+
+        const VTIMEZONE = [
+            "BEGIN:VTIMEZONE",
+            "TZID:America/Toronto",
+            "BEGIN:DAYLIGHT",
+            "TZOFFSETFROM:-0500",
+            "TZOFFSETTO:-0400",
+            "TZNAME:EDT",
+            "DTSTART:20070311T020000",
+            "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU",
+            "END:DAYLIGHT",
+            "BEGIN:STANDARD",
+            "TZOFFSETFROM:-0400",
+            "TZOFFSETTO:-0500",
+            "TZNAME:EST",
+            "DTSTART:20071104T020000",
+            "RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU",
+            "END:STANDARD",
+            "END:VTIMEZONE"
+        ];
+
+        function addDays(isoDate, days) {
+            const date = new Date(`${isoDate}T00:00:00Z`);
+            date.setUTCDate(date.getUTCDate() + days);
+            return date.toISOString().slice(0, 10);
+        }
+
+        function firstClassDate(semesterStart, day) {
+            const startDay = new Date(`${semesterStart}T00:00:00Z`).getUTCDay();
+            return addDays(semesterStart, (DAY_INDEX[day] - startDay + 7) % 7);
+        }
 
         function saveToLocal() {
             const rows = [];
@@ -136,8 +166,13 @@
         }
 
         function generateICS() {
-            const endDateRaw = document.getElementById('semesterEndDate').value.replace(/-/g, '');
-            const UNTIL = `${endDateRaw}T235959Z`;
+            const semesterStart = document.getElementById('semesterStartDate').value;
+            const semesterEnd = document.getElementById('semesterEndDate').value;
+            if (!semesterStart || !semesterEnd || semesterStart > semesterEnd) {
+                alert("Enter a semester start date that is on or before the end date.");
+                return;
+            }
+            const UNTIL = `${addDays(semesterEnd, 1).replace(/-/g, '')}T035959Z`;
             const stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + "Z";
             
             // Start with header - NO INDENTATION
@@ -147,7 +182,8 @@
                 "PRODID:-//Western//Mechatronics//EN",
                 "CALSCALE:GREGORIAN",
                 "METHOD:PUBLISH",
-                "X-WR-TIMEZONE:America/Toronto"
+                "X-WR-TIMEZONE:America/Toronto",
+                ...VTIMEZONE
             ].join("\r\n"); // Use \r\n for CRLF line endings
 
             document.querySelectorAll('.class-row').forEach((row, index) => {
@@ -158,6 +194,7 @@
                 const b = row.querySelector('.bld').value;
                 const r = row.querySelector('.room').value;
                 const day = row.querySelector('.day').value;
+                const classDate = firstClassDate(semesterStart, day).replace(/-/g, '');
                 const startTime = row.querySelector('.start').value.replace(':', '');
                 const dur = parseFloat(row.querySelector('.duration').value);
 
@@ -176,8 +213,8 @@
                 ics += `\r\nSUMMARY:${f} ${c} ${t}`;
                 ics += `\r\nLOCATION:${b} ${r}`;
                 ics += `\r\nDESCRIPTION:Section ${s}`;
-                ics += `\r\nDTSTART;TZID=America/Toronto:202601${START_DATES[day]}T${startTime}00`;
-                ics += `\r\nDTEND;TZID=America/Toronto:202601${START_DATES[day]}T${endTime}00`;
+                ics += `\r\nDTSTART;TZID=America/Toronto:${classDate}T${startTime}00`;
+                ics += `\r\nDTEND;TZID=America/Toronto:${classDate}T${endTime}00`;
                 ics += `\r\nRRULE:FREQ=WEEKLY;BYDAY=${DAY_MAP[day]};UNTIL=${UNTIL}`;
                 ics += `\r\nEND:VEVENT`;
             });
@@ -192,6 +229,7 @@
             a.click();
         }
 
+        document.getElementById('semesterStartDate').addEventListener('change', saveToLocal);
         document.getElementById('semesterEndDate').addEventListener('change', saveToLocal);
         window.onload = loadFromLocal;
     </script>
